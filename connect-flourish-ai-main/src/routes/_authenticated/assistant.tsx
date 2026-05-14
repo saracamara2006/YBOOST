@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send, Plus, User } from "lucide-react";
+import { apiRequest } from "@/lib/api";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/assistant")({
   component: Assistant,
@@ -15,16 +17,6 @@ const suggestions = [
   "Quels sont mes droits d'étudiant ?",
 ];
 
-const fakeAnswer = (q: string) => {
-  const map: Record<string, string> = {
-    "Comment obtenir mon titre de séjour ?": "Pour obtenir votre titre de séjour étudiant, vous devez prendre rendez-vous en préfecture, présenter votre passeport, certificat de scolarité, justificatif de domicile et de ressources (615€/mois min). La démarche se fait dans les 2 mois suivant votre arrivée.",
-    "Quels documents pour l'université ?": "Pour l'inscription : pièce d'identité, diplôme du bac (traduit + apostille), relevés de notes, attestation Campus France si nécessaire, photo, et justificatif d'assurance.",
-    "Comment trouver un logement ?": "Plusieurs pistes : CROUS (résidences étudiantes ~250-450€), colocation via leboncoin/lacartedescolocs, résidences privées (Studapart). Pensez à la garantie Visale gratuite.",
-    "Quels sont mes droits d'étudiant ?": "Vous avez droit à : sécurité sociale étudiante, aides au logement (CAF), bourses sur critères sociaux, réductions transports, restos U à 3,30€, et accès à la bibliothèque universitaire.",
-  };
-  return map[q] || "Je traite votre question... Voici une réponse personnalisée basée sur votre profil étudiant international. N'hésitez pas à me poser d'autres questions !";
-};
-
 function Assistant() {
   const [msgs, setMsgs] = useState<Msg[]>([
     { from: "ai", text: "Bonjour ! Je suis votre assistant étudiant. Comment puis-je vous aider aujourd'hui ?" },
@@ -37,16 +29,31 @@ function Assistant() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, typing]);
 
-  const send = (q?: string) => {
+  const send = async (q?: string) => {
     const content = (q ?? text).trim();
     if (!content) return;
+    const history = msgs.map((m) => ({
+      role: m.from === "user" ? "Utilisateur" : "Assistant",
+      content: m.text,
+    }));
+
     setMsgs((m) => [...m, { from: "user", text: content }]);
     setText("");
     setTyping(true);
-    setTimeout(() => {
-      setMsgs((m) => [...m, { from: "ai", text: fakeAnswer(content) }]);
+
+    try {
+      const response = await apiRequest<{ reply: string }>("/ai/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: content, history }),
+      });
+
+      setMsgs((m) => [...m, { from: "ai", text: response.reply }]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de contacter l'assistant IA");
+      setMsgs((m) => [...m, { from: "ai", text: "Désolé, l'assistant IA est momentanément indisponible." }]);
+    } finally {
       setTyping(false);
-    }, 1100);
+    }
   };
 
   const reset = () => {

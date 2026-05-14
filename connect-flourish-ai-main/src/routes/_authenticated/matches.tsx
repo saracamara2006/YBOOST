@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { students } from "@/lib/mockData";
 import { MessageCircle, User, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/matches")({
   component: Matches,
@@ -57,9 +58,9 @@ function Matches() {
                   </div>
                 </div>
                 <div className="mt-4 flex gap-2">
-                  <Link to="/messages/$id" params={{ id: s.id }} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+                  <button type="button" onClick={() => toast.info("Ouvrez une conversation existante depuis la page Messages.")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
                     <MessageCircle className="h-4 w-4" /> Message
-                  </Link>
+                  </button>
                   <Link to="/profile/$id" params={{ id: s.id }} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-accent">
                     <User className="h-4 w-4" /> Profil
                   </Link>

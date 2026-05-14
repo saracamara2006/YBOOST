@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Globe, Loader2, ArrowLeft, ArrowRight } from "lucide-react";
-import { login } from "@/lib/auth";
+import { saveSession, type User } from "@/lib/auth";
+import { apiRequest } from "@/lib/api";
 import { countries, languages, interestsList, fields } from "@/lib/mockData";
 import { toast } from "sonner";
 
@@ -12,7 +13,10 @@ const schema = z
   .object({
     name: z.string().min(2, "Nom requis"),
     email: z.string().email("Email invalide"),
-    password: z.string().min(6, "Min 6 caractères"),
+    password: z
+      .string()
+      .min(6, "Min 6 caractères")
+      .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, "Le mot de passe doit contenir une majuscule, une minuscule et un chiffre"),
     confirm: z.string(),
     nationality: z.string().min(1, "Requis"),
     language: z.string().min(1, "Requis"),
@@ -62,21 +66,26 @@ function RegisterPage() {
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
-    login({
-      name: data.name,
-      email: data.email,
-      nationality: data.nationality,
-      language: data.language,
-      university: data.university,
-      field: data.field,
-      interests: data.interests,
-      languages: [data.language],
-      isMentor: !!data.isMentor,
-      bio: data.isMentor && data.expertise ? `Mentor en ${data.expertise}` : undefined,
-    });
-    toast.success("Compte créé avec succès !");
-    navigate({ to: "/dashboard" });
+    try {
+      const response = await apiRequest<{ token: string; user: User }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          password: data.password,
+          country: data.nationality,
+          language: data.language,
+          major: data.field,
+        }),
+      });
+      saveSession(response.token, response.user);
+      toast.success("Compte créé avec succès !");
+      navigate({ to: "/dashboard" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erreur d'inscription");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const stepLabels = ["Identité", "Profil académique", "Intérêts"];

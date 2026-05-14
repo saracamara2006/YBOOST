@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Globe, Loader2 } from "lucide-react";
-import { isAuthed, login } from "@/lib/auth";
+import { isAuthed, saveSession, type User } from "@/lib/auth";
+import { apiRequest } from "@/lib/api";
 import { toast } from "sonner";
 
 const schema = z.object({
@@ -30,10 +31,19 @@ function LoginPage() {
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 700));
-    login({ name: data.email.split("@")[0].replace(/\./g, " "), email: data.email });
-    toast.success("Connexion réussie !");
-    navigate({ to: "/dashboard" });
+    try {
+      const response = await apiRequest<{ token: string; user: User }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+      saveSession(response.token, response.user);
+      toast.success("Connexion réussie !");
+      navigate({ to: "/dashboard" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erreur de connexion");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

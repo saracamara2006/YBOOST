@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useForm } from "react-hook-form";
-import { getUser, saveUser, type User } from "@/lib/auth";
+import { getUser, type User } from "@/lib/auth";
+import { getMe, updateMe } from "@/services/usersApi";
 import { countries, fields, languages, interestsList } from "@/lib/mockData";
 import { Camera, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,9 +21,26 @@ function EditProfile() {
   const [langs, setLangs] = useState<string[]>(u.languages || (u.language ? [u.language] : []));
   const [isMentor, setIsMentor] = useState<boolean>(!!u.isMentor);
 
-  const { register, handleSubmit } = useForm<User>({
+  const { register, handleSubmit, reset } = useForm<User>({
     defaultValues: u,
   });
+
+  useEffect(() => {
+    getMe()
+      .then((profile) => {
+        const formUser = {
+          ...profile,
+          nationality: profile.country,
+          field: profile.major,
+          isMentor: profile.role === "mentor",
+        };
+        reset(formUser);
+        setInterests(profile.interests || []);
+        setLangs(profile.language ? [profile.language] : []);
+        setIsMentor(profile.role === "mentor");
+      })
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Impossible de charger le profil"));
+  }, [reset]);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -38,11 +56,22 @@ function EditProfile() {
 
   const onSubmit = async (data: User) => {
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
-    saveUser({ ...u, ...data, interests, languages: langs, isMentor });
-    toast.success("Profil mis à jour !");
-    setLoading(false);
-    navigate({ to: "/profile/me" });
+    try {
+      await updateMe({
+        name: data.name,
+        country: data.nationality,
+        language: langs[0] || data.language,
+        major: data.field,
+        interests,
+        bio: data.bio,
+      });
+      toast.success("Profil mis à jour !");
+      navigate({ to: "/profile/me" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de mettre à jour le profil");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const initials = (u.name || "ÉT").split(" ").map((n) => n[0]).join("").slice(0, 2);
@@ -133,7 +162,7 @@ function EditProfile() {
           <span className="text-sm font-medium">Je souhaite être mentor</span>
           <button
             type="button"
-            onClick={() => setIsMentor(!isMentor)}
+            onClick={() => toast.info("La demande de rôle mentor sera connectée dans la migration mentors.")}
             className={`relative h-6 w-11 rounded-full transition ${isMentor ? "bg-primary" : "bg-border"}`}
           >
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${isMentor ? "left-[1.4rem]" : "left-0.5"}`} />

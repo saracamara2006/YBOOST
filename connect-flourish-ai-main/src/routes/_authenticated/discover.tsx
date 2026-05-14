@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
-import { students, languages, fields, countries } from "@/lib/mockData";
+import { useEffect, useState, useMemo } from "react";
+import { languages, fields, countries } from "@/lib/mockData";
 import { StudentCard } from "@/components/StudentCard";
 import { Search } from "lucide-react";
+import { getSuggestions, type StudentCardProfile } from "@/services/matchApi";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/discover")({
   component: Discover,
@@ -13,6 +15,15 @@ function Discover() {
   const [field, setField] = useState("");
   const [nat, setNat] = useState("");
   const [type, setType] = useState<"all" | "ami" | "mentor">("all");
+  const [students, setStudents] = useState<StudentCardProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    getSuggestions()
+      .then(setStudents)
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Impossible de charger les suggestions"))
+      .finally(() => setLoading(false));
+  }, []);
 
   const filtered = useMemo(() => {
     return students.filter((s) => {
@@ -20,6 +31,7 @@ function Discover() {
       if (field && s.field !== field) return false;
       if (nat && s.nationality !== nat) return false;
       if (type === "mentor" && !s.isMentor) return false;
+      if (type === "ami" && s.isMentor) return false;
       return true;
     });
   }, [lang, field, nat, type]);
@@ -61,7 +73,12 @@ function Discover() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col items-center rounded-2xl border bg-card py-16 text-center">
+          <Search className="mb-3 h-10 w-10 text-muted-foreground" />
+          <p className="font-semibold">Chargement des suggestions...</p>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card py-16 text-center">
           <Search className="mb-3 h-10 w-10 text-muted-foreground" />
           <p className="font-semibold">Aucun étudiant trouvé</p>

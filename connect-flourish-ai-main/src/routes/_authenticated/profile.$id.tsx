@@ -1,8 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { students, mentors } from "@/lib/mockData";
+import { createFileRoute } from "@tanstack/react-router";
 import { getUser } from "@/lib/auth";
+import { getUserById, type UserProfile } from "@/services/usersApi";
 import { MessageCircle, UserPlus, GraduationCap } from "lucide-react";
 import { toast } from "sonner";
+import { useEffect, useState } from "react";
 
 export const Route = createFileRoute("/_authenticated/profile/$id")({
   component: PublicProfile,
@@ -10,12 +11,28 @@ export const Route = createFileRoute("/_authenticated/profile/$id")({
 
 function PublicProfile() {
   const { id } = Route.useParams();
-  const s = [...students, ...mentors].find((x) => x.id === id) || students[0];
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
   const me = getUser();
-  const sharedInterests = (me.interests || []).filter((i) => s.interests.includes(i));
-  const sharedLangs = (me.languages || [me.language]).filter((l): l is string => !!l && s.languages.includes(l));
-  const initials = s.name.split(" ").map((n) => n[0]).join("").slice(0, 2);
-  const scoreColor = s.compatibility >= 85 ? "text-success border-success" : s.compatibility >= 70 ? "text-primary border-primary" : "text-warning border-warning";
+
+  useEffect(() => {
+    getUserById(id)
+      .then(setProfile)
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Impossible de charger le profil"))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-3xl rounded-2xl border bg-card p-6 text-center shadow-card">
+        {loading ? "Chargement du profil..." : "Profil introuvable."}
+      </div>
+    );
+  }
+
+  const sharedInterests = (me.interests || []).filter((i) => (profile.interests || []).includes(i));
+  const sharedLangs = [me.language].filter((l): l is string => !!l && l === profile.language);
+  const initials = profile.name.split(" ").map((n) => n[0]).join("").slice(0, 2);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -26,25 +43,25 @@ function PublicProfile() {
           </div>
           <div className="flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              <h1 className="text-2xl font-bold">{s.name}</h1>
-              {s.isMentor && (
+              <h1 className="text-2xl font-bold">{profile.name}</h1>
+              {profile.role === "mentor" && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-3 py-1 text-xs font-semibold text-warning">
                   <GraduationCap className="h-3.5 w-3.5" /> Mentor
                 </span>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{s.flag} {s.nationality} · {s.university}</p>
-            <p className="mt-1 text-sm font-medium">{s.field}</p>
+            <p className="text-sm text-muted-foreground">{profile.country || "—"}</p>
+            <p className="mt-1 text-sm font-medium">{profile.major || "Étudiant"}</p>
           </div>
-          <div className={`flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-4 bg-card ${scoreColor}`}>
-            <span className="text-2xl font-bold">{s.compatibility}%</span>
+          <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-4 border-primary bg-card text-primary">
+            <span className="text-2xl font-bold">{sharedInterests.length + sharedLangs.length}</span>
             <span className="text-[10px] uppercase tracking-wide">Match</span>
           </div>
         </div>
 
         <div className="mt-6 border-t pt-6">
           <h2 className="text-sm font-semibold text-muted-foreground">Biographie</h2>
-          <p className="mt-2 text-sm">{s.bio}</p>
+          <p className="mt-2 text-sm">{profile.bio || "Aucune biographie renseignée."}</p>
         </div>
 
         <div className="mt-6 rounded-xl bg-primary-soft p-4">
@@ -70,14 +87,14 @@ function PublicProfile() {
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
-          <Link to="/messages/$id" params={{ id: s.id }} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90">
+          <button type="button" onClick={() => toast.info("Ouvrez une conversation existante depuis la page Messages.")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90">
             <MessageCircle className="h-4 w-4" /> Envoyer un message
-          </Link>
-          <button onClick={() => toast.success("Demande d'ami envoyée !")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-primary px-4 py-2.5 text-sm font-medium text-primary hover:bg-primary-soft">
+          </button>
+          <button onClick={() => toast.info("La demande d'ami sera connectée dans la migration friends/connections.")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-primary px-4 py-2.5 text-sm font-medium text-primary hover:bg-primary-soft">
             <UserPlus className="h-4 w-4" /> Ajouter en ami
           </button>
-          {s.isMentor && (
-            <button onClick={() => toast.success("Demande de mentorat envoyée !")} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-warning px-4 py-2.5 text-sm font-medium text-warning-foreground hover:opacity-90">
+          {profile.role === "mentor" && (
+            <button onClick={() => toast.info("La demande de mentorat sera connectée dans la migration mentors.")} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-warning px-4 py-2.5 text-sm font-medium text-warning-foreground hover:opacity-90">
               <GraduationCap className="h-4 w-4" /> Demander comme mentor
             </button>
           )}

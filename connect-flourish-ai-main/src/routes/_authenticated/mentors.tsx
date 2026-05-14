@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { mentors, languages, fields } from "@/lib/mockData";
-import { GraduationCap, Check } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { languages, fields } from "@/lib/mockData";
+import { getMentors, type StudentCardProfile } from "@/services/matchApi";
+import { GraduationCap, Search } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/mentors")({
@@ -9,25 +10,27 @@ export const Route = createFileRoute("/_authenticated/mentors")({
 });
 
 function Mentors() {
-  const [requested, setRequested] = useState<string[]>([]);
   const [field, setField] = useState("");
   const [lang, setLang] = useState("");
-  const [avail, setAvail] = useState("");
+  const [mentors, setMentors] = useState<StudentCardProfile[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filtered = mentors.filter((m) => {
-    if (field && m.field !== field) return false;
-    if (lang && !m.languages.includes(lang)) return false;
-    if (avail && m.availability !== avail) return false;
-    return true;
-  });
+  useEffect(() => {
+    getMentors()
+      .then(setMentors)
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Impossible de charger les mentors"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = useMemo(() => {
+    return mentors.filter((m) => {
+      if (field && m.field !== field) return false;
+      if (lang && !m.languages.includes(lang)) return false;
+      return true;
+    });
+  }, [field, lang, mentors]);
 
   const sel = "rounded-lg border bg-card px-3 py-2 text-sm outline-none focus:border-primary";
-
-  const toggle = (id: string) => {
-    if (requested.includes(id)) return;
-    setRequested([...requested, id]);
-    toast.success("Demande envoyée au mentor !");
-  };
 
   return (
     <div className="space-y-6">
@@ -37,16 +40,10 @@ function Mentors() {
       </div>
 
       <div className="rounded-2xl border-2 border-primary/30 bg-primary-soft p-5">
-        <p className="text-xs font-semibold uppercase text-primary">Mon mentor actuel</p>
-        <div className="mt-2 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="font-semibold">Dr. Elena Petrova</p>
-            <p className="text-sm text-muted-foreground">Intelligence Artificielle · École Polytechnique</p>
-          </div>
-        </div>
+        <p className="text-xs font-semibold uppercase text-primary">Mentorat</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Les mentors affichés viennent des profils Firestore avec le rôle mentor.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-3 rounded-2xl border bg-card p-4 shadow-card">
@@ -58,17 +55,22 @@ function Mentors() {
           <option value="">Toutes langues</option>
           {languages.map((l) => <option key={l}>{l}</option>)}
         </select>
-        <select value={avail} onChange={(e) => setAvail(e.target.value)} className={sel}>
-          <option value="">Toute disponibilité</option>
-          <option>Disponible</option>
-          <option>Limitée</option>
-        </select>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      {loading ? (
+        <div className="flex flex-col items-center rounded-2xl border bg-card py-16 text-center">
+          <Search className="mb-3 h-10 w-10 text-muted-foreground" />
+          <p className="font-semibold">Chargement des mentors...</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center rounded-2xl border bg-card py-16 text-center">
+          <GraduationCap className="mb-3 h-10 w-10 text-muted-foreground" />
+          <p className="font-semibold">Aucun mentor trouvé</p>
+          <p className="text-sm text-muted-foreground">Essayez d'élargir vos filtres ou créez des profils avec le rôle mentor.</p>
+        </div>
+      ) : <div className="grid gap-4 md:grid-cols-2">
         {filtered.map((m) => {
           const initials = m.name.split(" ").map((n) => n[0]).join("").slice(0, 2);
-          const isReq = requested.includes(m.id);
           return (
             <div key={m.id} className="rounded-2xl border bg-card p-5 shadow-card">
               <div className="flex items-start gap-3">
@@ -80,8 +82,8 @@ function Mentors() {
                     <h3 className="truncate font-semibold">{m.name}</h3>
                     <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">Mentor</span>
                   </div>
-                  <p className="text-sm text-muted-foreground">{m.flag} {m.nationality}</p>
-                  <p className="mt-1 text-sm font-medium">{m.expertise}</p>
+                  <p className="text-sm text-muted-foreground">{m.flag ? `${m.flag} ` : ""}{m.nationality}</p>
+                  <p className="mt-1 text-sm font-medium">{m.field}</p>
                 </div>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{m.bio}</p>
@@ -89,25 +91,18 @@ function Mentors() {
                 {m.languages.map((l) => (
                   <span key={l} className="rounded bg-muted px-2 py-0.5 text-muted-foreground">{l}</span>
                 ))}
-                <span className={`ml-auto rounded-full px-2 py-0.5 font-semibold ${
-                  m.availability === "Disponible" ? "bg-success/15 text-success" : "bg-warning/15 text-warning"
-                }`}>
-                  {m.availability}
-                </span>
+                {m.languages.length === 0 && <span className="text-muted-foreground">Langue non renseignée</span>}
               </div>
               <button
-                onClick={() => toggle(m.id)}
-                disabled={isReq}
-                className={`mt-4 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
-                  isReq ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground hover:opacity-90"
-                }`}
+                onClick={() => toast.info("La demande de mentorat sera connectée dans la phase backend mentorRequests.")}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
               >
-                {isReq ? <><Check className="h-4 w-4" /> Demande envoyée</> : "Demander comme mentor"}
+                Demander comme mentor
               </button>
             </div>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }
